@@ -43,6 +43,9 @@ bld/
 # Visual Studio 2017 auto generated files
 Generated\ Files/
 
+# Idea IDE
+.idea/
+
 # MSTest test Results
 [Tt]est[Rr]esult*/
 [Bb]uild[Ll]og.*
@@ -365,3 +368,4 @@ FodyWeavers.xsd
 build/
 __pycache__/
 .env
+.venv/
