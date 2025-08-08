@@ -19,14 +19,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import random
 import time
 import urllib.parse
 from concurrent.futures import Future
 from datetime import datetime
 from logging import Logger
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 from uuid import uuid4
 
 import awscrt.io
@@ -37,7 +36,7 @@ from ..events import EventHandler, LandroidEvent
 from ..exceptions import NoConnectionError
 from .landroid_class import LDict
 
-QOS_FLAG = 1
+QOS_FLAG = awscrt.mqtt.QoS.AT_LEAST_ONCE
 
 
 class MQTTMsgType(LDict):
@@ -149,7 +148,7 @@ class MQTT(LDict):
         username = f"bot?jwt={urllib.parse.quote(accesstokenparts[0])}.{urllib.parse.quote(accesstokenparts[1])}&x-amz-customauthorizer-name=''&x-amz-customauthorizer-signature={urllib.parse.quote(accesstokenparts[2])}"
         
         # Create the MQTT connection
-        mqtt_connection = mqtt_connection_builder.websockets_with_custom_auth(
+        mqtt_connection = mqtt_connection_builder.websockets_with_custom_authorizer(
             endpoint=self._endpoint,
             client_id=self._client_id,
             auth_username=username,
@@ -164,7 +163,7 @@ class MQTT(LDict):
         return mqtt_connection
         
     def _on_connection_interrupted(self, connection, error, **kwargs):
-        """Callback when connection is accidentally lost."""
+        """Callback when a connection is accidentally lost."""
         logger = self._log.getChild("Conn_State")
         self._is_connected = False
         logger.debug(f"Connection interrupted. error: {error}")
@@ -212,8 +211,8 @@ class MQTT(LDict):
             qos=QOS_FLAG,
             callback=self._on_message_received
         )
-        
-        # Wait for subscription to be confirmed
+
+        # Wait for a subscription to be confirmed
         subscribe_future.result()
         self._log.debug(f"Subscribed to topic: {topic}")
 
@@ -231,12 +230,12 @@ class MQTT(LDict):
             self._is_connected = True
             self._reconnected = False
             self._await_publish = False
-            
+
             # Subscribe to saved topics
             for topic in self._topic:
                 self._log.debug(f"Subscribing to '{topic}'")
                 self.subscribe(topic, False)
-                
+
             # Notify about connection
             self._events.call(LandroidEvent.MQTT_CONNECTION, state=True)
             
@@ -261,7 +260,7 @@ class MQTT(LDict):
         
         self._log.debug("Token updated")
 
-    def disconnect(self, reasoncode=None, properties=None):  # pylint: disable=unused-argument
+    def disconnect(self):  # pylint: disable=unused-argument
         """Disconnect from AWSIoT MQTT server."""
         logger = self._log.getChild("MQTT_Disconnect")
         
@@ -308,7 +307,7 @@ class MQTT(LDict):
     def publish(
         self, serial_number: str, topic: str, message: dict, protocol: int = 0
     ) -> None:
-        """Publish message to the mower."""
+        """Publish a message to the mower."""
         if not self.connected:
             self.update_token()
             # raise NoConnectionError("No connection to AwSIoT MQTT")
