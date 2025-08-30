@@ -250,7 +250,7 @@ class MQTT(LDict):
         
         # Disconnect if connected
         if self.connected:
-            self.disconnect()
+            self.disconnect(keep_topic=True)
             
         # Create a new connection with updated token
         self.client = self._create_mqtt_connection()
@@ -260,13 +260,14 @@ class MQTT(LDict):
         
         self._log.debug("Token updated")
 
-    def disconnect(self):  # pylint: disable=unused-argument
+    def disconnect(self, keep_topic: bool = False):  # pylint: disable=unused-argument
         """Disconnect from AWSIoT MQTT server."""
         logger = self._log.getChild("MQTT_Disconnect")
         
         if self.connected:
             # Clear topic list
-            self._topic = []
+            if not keep_topic:
+                self._topic = []
             
             # Disconnect
             disconnect_future = self.client.disconnect()
