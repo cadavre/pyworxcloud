@@ -130,15 +130,15 @@ class MQTT(LDict):
         self._user_id = user_id
         self._connection_future: Optional[Future] = None
         self._client_id = f"{self._brandprefix}/USER/{self._user_id}/homeassistant/{self._uuid}"
-        
+
         # Create event loop group and connection
         self._event_loop_group = awscrt.io.EventLoopGroup(1)
         self._host_resolver = awscrt.io.DefaultHostResolver(self._event_loop_group)
         self._client_bootstrap = awscrt.io.ClientBootstrap(self._event_loop_group, self._host_resolver)
-        
+
         # Create the MQTT connection
         self.client = self._create_mqtt_connection()
-        
+
     def _create_mqtt_connection(self):
         """Create an MQTT connection using awsiot.mqtt_connection_builder."""
         # Format the JWT token for authentication
@@ -146,7 +146,7 @@ class MQTT(LDict):
             self._api.access_token.replace("_", "/").replace("-", "+").split(".")
         )
         username = f"bot?jwt={urllib.parse.quote(accesstokenparts[0])}.{urllib.parse.quote(accesstokenparts[1])}&x-amz-customauthorizer-name=''&x-amz-customauthorizer-signature={urllib.parse.quote(accesstokenparts[2])}"
-        
+
         # Create the MQTT connection
         mqtt_connection = mqtt_connection_builder.websockets_with_custom_authorizer(
             endpoint=self._endpoint,
@@ -159,28 +159,28 @@ class MQTT(LDict):
             clean_session=False,
             keep_alive_secs=30,
         )
-        
+
         return mqtt_connection
-        
+
     def _on_connection_interrupted(self, connection, error, **kwargs):
         """Callback when a connection is accidentally lost."""
         logger = self._log.getChild("Conn_State")
         self._is_connected = False
         logger.debug(f"Connection interrupted. error: {error}")
         self._events.call(LandroidEvent.MQTT_CONNECTION, state=False)
-        
+
     def _on_connection_resumed(self, connection, return_code, session_present, **kwargs):
         """Callback when an interrupted connection is re-established."""
         logger = self._log.getChild("Conn_State")
         self._is_connected = True
         logger.debug(f"Connection resumed. return_code: {return_code}, session_present: {session_present}")
-        
+
         if return_code == awscrt.mqtt.ConnectReturnCode.ACCEPTED and not session_present:
             logger.debug("Session did not persist. Resubscribing to existing topics...")
             for topic in self._topic:
                 logger.debug(f"Resubscribing to '{topic}'")
                 self.subscribe(topic, False)
-                
+
         self._events.call(LandroidEvent.MQTT_CONNECTION, state=True)
 
     @property
@@ -205,7 +205,7 @@ class MQTT(LDict):
         """Subscribe to MQTT updates."""
         if append and topic not in self._topic:
             self._topic.append(topic)
-            
+
         subscribe_future, _ = self.client.subscribe(
             topic=topic,
             qos=QOS_FLAG,
@@ -221,11 +221,11 @@ class MQTT(LDict):
         try:
             # Create a connection future
             self._connection_future = self.client.connect()
-            
+
             # Wait for connection to complete
             connect_result = self._connection_future.result()
             self._log.debug(f"Connected with result: {connect_result}")
-            
+
             # Update connection state
             self._is_connected = True
             self._reconnected = False
@@ -238,7 +238,7 @@ class MQTT(LDict):
 
             # Notify about connection
             self._events.call(LandroidEvent.MQTT_CONNECTION, state=True)
-            
+
         except Exception as exc:
             self._is_connected = False
             self._log.error(f"Failed to connect to MQTT: {exc}")
@@ -247,32 +247,32 @@ class MQTT(LDict):
     def update_token(self) -> None:
         """Update the token."""
         self._log.debug("Updating token")
-        
+
         # Disconnect if connected
         if self.connected:
             self.disconnect(keep_topic=True)
-            
+
         # Create a new connection with updated token
         self.client = self._create_mqtt_connection()
-        
+
         # Reconnect
         self.connect()
-        
+
         self._log.debug("Token updated")
 
     def disconnect(self, keep_topic: bool = False):  # pylint: disable=unused-argument
         """Disconnect from AWSIoT MQTT server."""
         logger = self._log.getChild("MQTT_Disconnect")
-        
+
         if self.connected:
             # Clear topic list
             if not keep_topic:
                 self._topic = []
-            
+
             # Disconnect
             disconnect_future = self.client.disconnect()
             disconnect_future.result()
-            
+
             # Update state
             self._is_connected = False
             logger.debug("MQTT disconnected")
@@ -292,7 +292,7 @@ class MQTT(LDict):
         """Send a specific command to the mower."""
         cmd = self.format_message(serial_number, {"cmd": action}, protocol)
         self._log.debug("Sending '%s' on topic '%s'", cmd, topic)
-        
+
         # Publish the command
         if self.connected:
             publish_future, _ = self.client.publish(
@@ -321,18 +321,18 @@ class MQTT(LDict):
 
         self._await_publish = True
         self._await_timestamp = time.time()
-        
+
         # Format the message
         formatted_message = self.format_message(serial_number, message, protocol)
         self._log.debug("Publishing message '%s'", formatted_message)
-        
+
         # Publish the message
         publish_future, _ = self.client.publish(
             topic=topic,
             payload=formatted_message,
             qos=QOS_FLAG
         )
-        
+
         # Wait for the message to be published
         publish_future.result()
 
